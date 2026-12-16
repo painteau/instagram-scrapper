@@ -198,6 +198,25 @@ Some behaviors can be tuned via environment variables:
   - Maximum age (in days) for media directories under `/data/instaloader`.
 - `MEDIA_CLEANUP_INTERVAL_SECONDS` (default: `3600`):
   - Minimum interval between automatic cleanup runs.
+- `INSTAGRAM_SESSION_USER` (default: unset):
+  - Username of an Instagram account whose Instaloader session file should be loaded at startup. Unset: anonymous session, which Instagram throttles quickly (HTTP 429 from `/scrape`).
+  - If set and the session file is missing or unreadable, the application **fails to start** on purpose: silently falling back to an anonymous session would hide that the account is not in use.
+- `INSTAGRAM_SESSION_FILE` (default: `/data/session/session-<INSTAGRAM_SESSION_USER>`):
+  - Path of the Instaloader session file. Mount it read-only and keep it out of the repository.
+
+🔑 **Using a logged-in session**
+
+Create the session file outside this service (the service never receives a password), for example by importing the session of a browser where the account is logged in (see Instaloader's documentation on importing a browser session), then mount it:
+
+```bash
+docker run -d -p 5633:5633 \
+  -v $(pwd)/data:/data \
+  -v $(pwd)/session:/data/session:ro \
+  -e INSTAGRAM_SESSION_USER=my_account \
+  ghcr.io/painteau/instagram-scrapper:latest
+```
+
+Use a secondary account, never a personal one: scraping goes against Instagram's terms and the account may be suspended. The startup log states whether the session is valid (`Instagram session verified` or `is not valid`); an expired session is **not** a startup failure, it only logs an error.
 
 🔒 **Security recommendations for secrets**
 

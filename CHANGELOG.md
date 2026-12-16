@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and this project adheres to Semantic Versioning.
 
+## [Unreleased]
+
+### Added
+
+- Optional logged-in Instagram session: `INSTAGRAM_SESSION_USER` and `INSTAGRAM_SESSION_FILE` load an existing Instaloader session file at startup. A configured but unreadable file stops the application instead of falling back silently to an anonymous session. The startup log reports whether the session is still valid.
+
 ## [0.2.0] - 2026-01-15
 
 ### Added

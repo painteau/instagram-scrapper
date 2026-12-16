@@ -48,6 +48,38 @@ L = Instaloader(
     download_comments=False,
 )
 
+# Session Instagram facultative. Une session anonyme est tres vite limitee (429) ; une session d'un compte
+# connecte l'est beaucoup moins. Le fichier de session est cree HORS du service (import depuis un navigateur,
+# jamais un mot de passe confie au service) et monte en lecture seule.
+SESSION_USER = (os.getenv("INSTAGRAM_SESSION_USER") or "").strip()
+SESSION_FILE = (os.getenv("INSTAGRAM_SESSION_FILE") or "").strip()
+
+
+def load_instagram_session():
+    if not SESSION_USER:
+        logger.info("No INSTAGRAM_SESSION_USER set: using an anonymous Instaloader session")
+        return
+    path = SESSION_FILE or f"/data/session/session-{SESSION_USER}"
+    # Une session configuree mais illisible doit faire echouer le demarrage : retomber en silence sur une session
+    # anonyme ferait croire que le compte sert alors que seules les limites de l'anonyme s'appliquent.
+    L.load_session_from_file(SESSION_USER, path)
+    logger.info(f"Instaloader session file loaded for {SESSION_USER}")
+    try:
+        logged_in_as = L.test_login()
+    except Exception as e:
+        logger.warning(f"Could not verify the Instagram session at startup (network?): {e}")
+        return
+    if logged_in_as != SESSION_USER:
+        logger.error(
+            f"Instagram session for {SESSION_USER} is not valid (test_login returned {logged_in_as!r}): "
+            "it has expired or been revoked, requests will behave as anonymous"
+        )
+    else:
+        logger.info(f"Instagram session verified: logged in as {logged_in_as}")
+
+
+load_instagram_session()
+
 
 def check_api_key():
     if not API_KEY:
