@@ -86,6 +86,22 @@ Example:
 curl -OJ -H "X-API-Key: $API_KEY" http://localhost:5633/download/SHORTCODE
 ```
 
+### `GET /frames/<shortcode>`
+
+Returns a few JPEG frames (base64) spread across the video already scraped for this shortcode, so that the text shown on screen can be read (OCR) by a vision model. A photo post returns its single image.
+
+Requires `X-API-Key` header if `API_KEY` is set.
+
+- Query `n` (default `4`, between `1` and `6`): number of frames, taken in the middle of equal slices of the video.
+- Frames are scaled down to 768 px wide at most.
+- `400` invalid shortcode or `n`, `404` nothing scraped for that shortcode, `502` ffmpeg failed.
+
+Response:
+
+```json
+{ "shortcode": "SHORTCODE", "frames": ["<base64 jpeg>", "..."] }
+```
+
 ### `GET /health`
 
 Used to check that the application is running.

@@ -8,6 +8,7 @@ The format is inspired by [Keep a Changelog](https://keepachangelog.com/en/1.1.0
 
 ### Added
 
+- `GET /frames/<shortcode>`: a few JPEG frames (base64, `n` between 1 and 6) taken from the downloaded video, to read on-screen text with a vision model.
 - Optional logged-in Instagram session: `INSTAGRAM_SESSION_USER` and `INSTAGRAM_SESSION_FILE` load an existing Instaloader session file at startup. A configured but unreadable file stops the application instead of falling back silently to an anonymous session. The startup log reports whether the session is still valid.
 
 ## [0.2.0] - 2026-01-15

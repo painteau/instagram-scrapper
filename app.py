@@ -3,7 +3,9 @@ import re
 import sys
 import time
 import shutil
+import base64
 import logging
+import subprocess
 from collections import deque, OrderedDict
 from urllib.parse import urlparse
 from flask import Flask, request, jsonify, send_file
@@ -262,6 +264,84 @@ def download(shortcode):
             return send_file(candidate, as_attachment=True, download_name=shortcode + ext)
 
     return jsonify({"error": "Media file not found"}), 404
+
+
+FRAMES_DEFAULT = 4
+FRAMES_MAX = 6
+FRAME_MAX_WIDTH = 768
+FFMPEG_TIMEOUT_SECONDS = 20
+
+
+def _video_duration(path):
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", path],
+        capture_output=True, text=True, timeout=FFMPEG_TIMEOUT_SECONDS,
+    )
+    if result.returncode != 0:
+        raise RuntimeError("ffprobe failed: " + result.stderr.strip()[-200:])
+    return float(result.stdout.strip())
+
+
+def _extract_frame(path, seconds=None):
+    """Rend une image JPEG (octets) du fichier, a l'instant donne si c'est une video."""
+    command = ["ffmpeg", "-v", "error", "-y"]
+    if seconds is not None:
+        command += ["-ss", f"{seconds:.2f}"]
+    command += [
+        "-i", path, "-frames:v", "1",
+        "-vf", f"scale='min({FRAME_MAX_WIDTH},iw)':-2", "-q:v", "4",
+        "-f", "image2pipe", "-vcodec", "mjpeg", "-",
+    ]
+    result = subprocess.run(command, capture_output=True, timeout=FFMPEG_TIMEOUT_SECONDS)
+    if result.returncode != 0 or not result.stdout:
+        raise RuntimeError("ffmpeg failed: " + result.stderr.decode("utf-8", "replace").strip()[-200:])
+    return result.stdout
+
+
+@app.route("/frames/<shortcode>", methods=["GET"])
+def frames(shortcode):
+    """Quelques images reparties dans la video deja telechargee, pour lire le texte a l'ecran (OCR)."""
+    auth_error = check_api_key()
+    if auth_error is not None:
+        return auth_error
+
+    if not shortcode or not re.match(r'^[A-Za-z0-9_-]+$', shortcode):
+        return jsonify({"error": "Invalid shortcode"}), 400
+
+    try:
+        count = int(request.args.get("n", FRAMES_DEFAULT))
+    except ValueError:
+        return jsonify({"error": "Invalid 'n'"}), 400
+    count = max(1, min(count, FRAMES_MAX))
+
+    base = f"/data/instaloader/{shortcode}"
+    if not os.path.isdir(base):
+        return jsonify({"error": "Not found"}), 404
+
+    video = os.path.join(base, shortcode + ".mp4")
+    try:
+        if os.path.isfile(video):
+            duration = _video_duration(video)
+            # Milieux de tranches egales : evite le noir du debut et de la fin.
+            instants = [duration * (i + 0.5) / count for i in range(count)]
+            images = [_extract_frame(video, t) for t in instants]
+        else:
+            photo = next(
+                (os.path.join(base, shortcode + ext) for ext in (".jpg", ".jpeg", ".png")
+                 if os.path.isfile(os.path.join(base, shortcode + ext))),
+                None,
+            )
+            if photo is None:
+                return jsonify({"error": "Media file not found"}), 404
+            images = [_extract_frame(photo)]
+    except (RuntimeError, ValueError, subprocess.TimeoutExpired) as e:
+        logger.error(f"Frame extraction failed for {shortcode}: {e}")
+        return jsonify({"error": "Frame extraction failed"}), 502
+
+    return jsonify({
+        "shortcode": shortcode,
+        "frames": [base64.b64encode(image).decode("ascii") for image in images],
+    })
 
 
 @app.route("/health", methods=["GET"])
